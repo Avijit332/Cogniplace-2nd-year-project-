@@ -4,7 +4,9 @@ const crypto = require('crypto');
 const multer = require('multer');
 const { ApiError } = require('../utils/apiHelpers');
 
-const uploadsDir = path.join(__dirname, '..', '..', 'uploads');
+const uploadsDir = process.env.UPLOAD_DIR
+  ? path.resolve(process.env.UPLOAD_DIR)
+  : path.join(__dirname, '..', '..', 'uploads');
 const MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 // Ensure upload directory exists at startup

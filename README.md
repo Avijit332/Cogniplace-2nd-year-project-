@@ -80,7 +80,7 @@ CogniPlace/
 ## Local Setup Instructions
 
 ### Prerequisites
-- **Node.js** (v18 or higher recommended)
+- **Node.js** (v20.19 or higher; required by the installed Mongoose version)
 - A running local MongoDB instance or MongoDB Atlas cluster with a database user and network access configured
 - *(Optional for live AI matching)* A **Google Gemini API key** from [Google AI Studio](https://aistudio.google.com/apikey)
 
@@ -146,6 +146,52 @@ npm run dev
 ```
 
 Open `http://localhost:5173` in your browser.
+
+---
+
+## Production Deployment (Render + MongoDB Atlas + Vercel)
+
+This setup hosts the API on Render, the React frontend on Vercel, and MongoDB on Atlas. Resume uploads are stored on disk, so attach a persistent disk to the Render API service to keep them across deploys and restarts.
+
+### 1. Prepare MongoDB Atlas
+
+1. Create an Atlas cluster and a database user with a strong password.
+2. In **Network Access**, allow connections from your API host. Render's outbound IPs may vary; use a fixed egress IP allowlist if your plan supports it. For a demo, Atlas's `0.0.0.0/0` rule is simpler but exposes the database endpoint to connection attempts, so use a unique strong database password and least-privilege user.
+3. Copy the application connection string and replace its password placeholder. Keep it private.
+
+### 2. Deploy the API to Render
+
+1. Create a **Web Service** from this repository. Set **Root Directory** to `backend`, **Build Command** to `npm install`, and **Start Command** to `npm start`.
+2. Add a persistent disk to the service, mounted at `/var/data`.
+3. Add these environment variables in the Render service settings:
+
+   | Key | Value |
+   | --- | --- |
+   | `NODE_ENV` | `production` |
+   | `MONGO_URI` | Your Atlas connection string |
+   | `JWT_SECRET` | A new, private random secret (see command below) |
+   | `JWT_EXPIRES_IN` | `7d` |
+   | `UPLOAD_DIR` | `/var/data` |
+   | `CLIENT_URL` | Your Vercel site origin; set after step 3 |
+   | `GEMINI_API_KEY` | Optional; required for real AI resume analysis |
+   | `GEMINI_MODEL` | Optional; defaults to the model configured in the app |
+
+   Generate a JWT secret locally with PowerShell: `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"`. Do not commit it or put it in frontend variables.
+4. Deploy and note the service URL, for example `https://your-api.onrender.com`. Check `https://your-api.onrender.com/api/health`.
+
+### 3. Deploy the frontend to Vercel
+
+1. Import the same repository into Vercel and set **Root Directory** to `frontend`. Use the Vite framework preset, build command `npm run build`, and output directory `dist`.
+2. Set the build environment variable `VITE_API_URL` to `https://your-api.onrender.com/api` (replace this with your API URL).
+3. Deploy and note the production site origin, for example `https://your-app.vercel.app`.
+
+### 4. Connect and verify
+
+1. Set the Render `CLIENT_URL` environment variable to the Vercel origin only (no trailing slash), then redeploy the API. For multiple frontend origins, separate them with commas.
+2. In the deployed site, register accounts and test login, profile editing, PDF resume upload/download, job posting, and applications. Test AI analysis only if `GEMINI_API_KEY` is configured.
+3. If you change `VITE_API_URL`, rebuild/redeploy the frontend; Vite embeds it at build time.
+
+Without a persistent disk or external file storage, uploaded resumes may disappear when the API service restarts or redeploys. The app deliberately serves resumes through authenticated API routes; do not expose the upload directory as a public static folder.
 
 ---
 
